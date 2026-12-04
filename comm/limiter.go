@@ -31,3 +31,9 @@ func (t *Limiter) Close() {
 	close(t.token)
 }
 
+func (t *Limiter)Go(fn func()) {
+	t.Get()
+	defer t.Back()
+
+	go fn()
+}

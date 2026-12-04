@@ -36,7 +36,7 @@ func (c *Command) SetView(view bool) *Command {
 	return c
 }
 
-func (c *Command) read(ctx context.Context, reader io.Reader, ch chan string) {
+func (c *Command) Read(ctx context.Context, reader io.Reader, ch chan string) {
 	scanner := bufio.NewScanner(reader)
 	for scanner.Scan() {
 		select {

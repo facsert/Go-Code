@@ -24,7 +24,6 @@
 *.so
 build/
 bin/
-pkg/
 
 # GoLand IDE 的相关临时文件
 .idea/

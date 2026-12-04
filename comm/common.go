@@ -26,7 +26,7 @@ func Init() {
 	// build 可执行文件
 	execPath, err := os.Executable()
 	if err == nil {
-		if !strings.Contains(execPath, "go-build") || !strings.Contains(execPath, "b001"){
+		if !strings.Contains(execPath, "go-build"){
 			ROOT_PATH = filepath.Dir(execPath)
 			return
 		}

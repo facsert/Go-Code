@@ -1,132 +1,93 @@
-package main
+package req
 
 import (
-	"bytes"
-	"fmt"
-	"io"
-	"strings"
-	"time"
+    "fmt"
+    "io"
     "encoding/json"
-	"net/http"
+    "os"
+    "net/http"
+    "path/filepath"
 )
 
-
-type ReqOpt struct {
-    Timeout time.Duration
-    Headers map[string]string
-    Cookie map[string]string
-
-    Param map[string]string
-    Body any
-    FormData map[string]string
-    File string
-}
-
-type Resp[T any] struct {
-	Result  bool   `json:"result"`
-	Msg     string `json:"msg"`
-	Content T      `json:"content"`
-}
-
-func HttpGet(url string, opt ReqOpt) (*http.Response, error) {
-    client := http.Client{
-        Timeout: opt.Timeout,
-    }
-    req, err := http.NewRequest("GET", url, nil)
-    if err != nil {
-        return nil, fmt.Errorf("create request err: %w", err)
-    }
-    req.Header.Set("Content-Type", "application/json")
-    if opt.Headers != nil {
-        for key, value := range opt.Headers {
-            req.Header.Set(key, value)
-        }
-    }
-    if opt.Param != nil { 
-        q := req.URL.Query()
-        for key, value := range opt.Param {
-            q.Add(key, value)
-        }
-        req.URL.RawQuery = q.Encode()
-    }
-    if opt.Cookie != nil {
-        for key, value := range opt.Cookie {
-            req.AddCookie(&http.Cookie{Name: key, Value: value})
-        }
-    }
-    resp, err := client.Do(req)
-    if err != nil {
-        return nil, fmt.Errorf("send request err: %w", err)
-    }
-    return resp, nil
-}
-
-func HttpPost(url string, opt ReqOpt) (*http.Response, error) {
-    client := http.Client{
-        Timeout: opt.Timeout,
-    }
-    
-    var body io.Reader
-    if opt.Body != nil {
-        switch v := opt.Body.(type) {
-        case string:
-            body = strings.NewReader(v)
-        case []byte:
-            body = bytes.NewReader(v)
-        default:
-            jsonData, err := json.Marshal(v)
-            if err != nil {
-                return nil, fmt.Errorf("parse body err: %w", err)
-            }
-            body = bytes.NewReader(jsonData)
-        }
-    }
-    req, err := http.NewRequest("POST", url, body)
-    if err != nil {
-        return nil, fmt.Errorf("create request err: %w", err)
-    }
-    req.Header.Set("Content-Type", "application/json")
-    if opt.Headers != nil {
-        for key, value := range opt.Headers {
-            req.Header.Set(key, value)
-        }
-    }
-    if opt.Param != nil { 
-        q := req.URL.Query()
-        for key, value := range opt.Param {
-            q.Add(key, value)
-        }
-        req.URL.RawQuery = q.Encode()
-    }
-    if opt.Cookie != nil {
-        for key, value := range opt.Cookie {
-            req.AddCookie(&http.Cookie{Name: key, Value: value})
-        }
-    }
-    resp, err := client.Do(req)
-    if err != nil {
-        return nil, fmt.Errorf("send request err: %w", err)
-    }
-    return resp, nil
-}
-
-// 解析响应
-func Parse[T any](r *http.Response) (*T, error) {
-	defer r.Body.Close()
-
-	s, err := io.ReadAll(r.Body)
+func Get(url string) (*http.Response, error) {
+	c, err := NewGet(url)
 	if err != nil {
 		return nil, err
 	}
-	if r.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("code: %d, response: %s", r.StatusCode, string(s))
-	}
-	var v T
-	err = json.Unmarshal(s, &v)
+
+	r, err := c.Do()
 	if err != nil {
-		return nil, fmt.Errorf("parse err: %w", err)
+		return nil, err
 	}
-	return &v, nil
+    return r, nil
 }
 
+func Post(url string, body []byte) (*http.Response, error) {
+	c, err := NewPost(url)
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.SetBody(body).Do()
+	if err != nil {
+		return nil, err
+	}
+    return r, nil
+}
 
+func ReadBodyAs[T any](r *http.Response, data *T) error {
+	if r == nil {
+		return fmt.Errorf("response is nil")
+	}
+	if r.Body == nil {
+		return fmt.Errorf("response body is nil")
+	}
+    defer r.Body.Close()
+
+	if data == nil {
+		return fmt.Errorf("data is nil")
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return fmt.Errorf("read body failed: %w", err)
+	}
+	err = json.Unmarshal(body, data)
+	if err != nil {
+		return fmt.Errorf("parse body %v failed: %w", body, err)
+	}
+	return nil
+}
+
+func LoadFile(r *http.Response, path string) error {
+	if r == nil {
+		return fmt.Errorf("response is nil")
+	}
+	if r.Body == nil {
+		return fmt.Errorf("response body is nil")
+	}
+    defer r.Body.Close()
+
+    dir := filepath.Dir(path)
+    if err := os.MkdirAll(dir, 0755); err != nil {
+        return err
+    }
+    tmp, err := os.CreateTemp(dir, ".loadingFile-*")
+    if err != nil {
+        return err
+    }
+    tmpName := tmp.Name()
+    defer os.Remove(tmpName)
+
+    _, err = io.Copy(tmp, r.Body)
+	if err != nil {
+        tmp.Close()
+		return fmt.Errorf("load file %s failed: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close download file failed: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("rename download file failed: %w", err)
+	}
+
+	return nil
+}
